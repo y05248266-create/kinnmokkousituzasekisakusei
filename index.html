@@ -1,0 +1,1909 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>特別教室 座席表メーカー（全45クラス・A3印刷完全対応版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif;
+    }
+
+    body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+
+    /* 座席カード */
+    .seat-box {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background-color: #ffffff;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.12s;
+      overflow: hidden;
+      padding: 2px 4px;
+    }
+
+    .seat-box:hover {
+      background-color: #f8fafc;
+    }
+
+    .seat-box.selected-swap {
+      outline: 3px solid #2563eb;
+      outline-offset: -3px;
+      background-color: #eff6ff !important;
+    }
+
+    .seat-box.pinned {
+      box-shadow: inset 0 0 0 2px #f59e0b;
+    }
+
+    .seat-box.disabled-seat {
+      background: repeating-linear-gradient(
+        -45deg,
+        #e2e8f0,
+        #e2e8f0 6px,
+        #cbd5e1 6px,
+        #cbd5e1 12px
+      ) !important;
+      color: #64748b !important;
+    }
+
+    .seat-box.absent-seat {
+      background-color: #f1f5f9 !important;
+      color: #94a3b8 !important;
+    }
+    .seat-box.absent-seat .seat-name {
+      text-decoration: line-through;
+    }
+
+    /* 性別カラーモード */
+    .color-mode-gender .seat-male {
+      background-color: #eff6ff;
+    }
+    .color-mode-gender .seat-female {
+      background-color: #fdf2f8;
+    }
+
+    /* 印刷用シートの物理寸法固定 */
+    .print-sheet {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10mm 12mm;
+      overflow: hidden;
+    }
+
+    .sheet-a3-portrait {
+      width: 297mm;
+      height: 420mm;
+    }
+
+    .sheet-a3-landscape {
+      width: 420mm;
+      height: 297mm;
+    }
+
+    .sheet-a4-portrait {
+      width: 210mm;
+      height: 297mm;
+      padding: 7mm 8mm;
+    }
+
+    /* 作業台グリッド（全10卓・1卓4人掛け統一） */
+    .desk-table {
+      border: 2px solid #0f172a;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      width: 100%;
+    }
+
+    .desk-grid-2x2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+    }
+
+    .desk-grid-2x2 > .seat-box:nth-child(1) {
+      border-right: 1px solid #334155;
+      border-bottom: 1px solid #334155;
+    }
+    .desk-grid-2x2 > .seat-box:nth-child(2) {
+      border-bottom: 1px solid #334155;
+    }
+    .desk-grid-2x2 > .seat-box:nth-child(3) {
+      border-right: 1px solid #334155;
+    }
+
+    /* 4行の均等作業台トラック */
+    .desks-col-grid {
+      display: grid;
+      grid-template-rows: repeat(4, 1fr);
+      gap: 14px;
+      height: 100%;
+      min-height: 0;
+    }
+
+    /* 印刷メディア設定 */
+    @media print {
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .main-workspace {
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        display: block !important;
+      }
+      .scale-wrapper {
+        transform: none !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+      }
+      .print-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        margin: 0 !important;
+        page-break-after: avoid;
+        break-after: avoid;
+      }
+      .seat-box.pinned {
+        box-shadow: none !important;
+      }
+      .no-print-badge {
+        display: none !important;
+      }
+    }
+  </style>
+  <style id="dynamic-page-size">
+    @page {
+      size: A3 portrait;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+  <!-- トップヘッダー（操作バー・印刷時非表示） -->
+  <header class="no-print bg-slate-900 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-md z-20 shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="bg-amber-500 text-slate-950 font-black px-2.5 py-1 rounded text-sm tracking-wider">
+        特別教室 座席表
+      </div>
+      <div class="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1 rounded border border-slate-700">
+        <select id="gradeSelect" class="bg-transparent text-white font-bold text-sm focus:outline-none cursor-pointer">
+          <option value="1" class="text-slate-900">1学年</option>
+          <option value="2" class="text-slate-900" selected>2学年</option>
+          <option value="3" class="text-slate-900">3学年</option>
+        </select>
+        <span class="text-slate-500">/</span>
+        <select id="classSelect" class="bg-transparent text-white font-bold text-sm focus:outline-none cursor-pointer"></select>
+        <input id="roomNameInput" type="text" value="金木工室" placeholder="教室名"
+          class="ml-2 bg-slate-700 text-amber-300 font-bold text-sm px-2 py-0.5 rounded w-24 focus:outline-none focus:ring-1 focus:ring-amber-400" />
+      </div>
+
+      <!-- 名簿照合ステータス（漏れ防止チェック） -->
+      <div id="auditBadge" class="text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5 bg-emerald-900/80 text-emerald-200 border border-emerald-600">
+        <span>照合OK</span>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- 生徒名の文字倍率クイック調整 -->
+      <div class="flex items-center bg-slate-800 rounded border border-slate-700 px-2 py-1 text-xs gap-1.5" title="生徒名の文字サイズ倍率を変更します（印刷にも反映）">
+        <span class="text-slate-300 font-bold">文字倍率:</span>
+        <button id="fontScaleDownBtn" class="bg-slate-700 hover:bg-slate-600 text-white font-black px-1.5 rounded">－</button>
+        <span id="headerFontScaleLabel" class="text-amber-300 font-black w-9 text-center">100%</span>
+        <button id="fontScaleUpBtn" class="bg-slate-700 hover:bg-slate-600 text-white font-black px-1.5 rounded">＋</button>
+      </div>
+
+      <button id="togglePerspectiveBtn" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3 py-1.5 rounded flex items-center gap-1.5 transition">
+        <span>🔄</span>
+        <span id="perspectiveLabel">生徒視点（黒板が上）</span>
+      </button>
+
+      <div class="flex items-center bg-slate-800 rounded border border-slate-700 px-2 py-1 text-xs">
+        <span class="text-slate-400 mr-1">表示倍率:</span>
+        <select id="zoomSelect" class="bg-transparent text-white font-bold focus:outline-none cursor-pointer">
+          <option value="0.5" class="text-slate-900">50%（全体俯瞰）</option>
+          <option value="0.65" class="text-slate-900" selected>65%（標準）</option>
+          <option value="0.8" class="text-slate-900">80%</option>
+          <option value="1.0" class="text-slate-900">100%（原寸）</option>
+        </select>
+      </div>
+
+      <div class="flex items-center bg-emerald-700 rounded overflow-hidden shadow">
+        <select id="paperSizeSelect" class="bg-emerald-800 text-white text-xs font-bold px-2.5 py-1.5 focus:outline-none cursor-pointer border-r border-emerald-600">
+          <option value="a3-portrait" selected>A3 縦（標準・推奨）</option>
+          <option value="a3-landscape">A3 横（ワイド）</option>
+          <option value="a4-portrait">A4 縦</option>
+        </select>
+        <button id="printBtn" class="hover:bg-emerald-600 text-white text-xs font-bold px-3.5 py-1.5 flex items-center gap-1.5 transition">
+          <span>🖨️ 印刷 / PDF保存</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <div class="flex-1 flex overflow-hidden">
+
+    <!-- 左サイドバー（印刷時非表示） -->
+    <aside class="no-print w-80 lg:w-96 bg-white border-r border-slate-200 flex flex-col h-full shrink-0 z-10">
+      <!-- タブ切替 -->
+      <div class="grid grid-cols-3 border-b border-slate-200 bg-slate-50 text-xs font-bold">
+        <button class="tab-btn py-2.5 border-b-2 border-blue-600 text-blue-700 bg-white" data-tab="arrange">
+          ① 自動配置
+        </button>
+        <button class="tab-btn py-2.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900" data-tab="roster">
+          ② 名簿・除外設定
+        </button>
+        <button class="tab-btn py-2.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900" data-tab="options">
+          ③ 配慮・係・保存
+        </button>
+      </div>
+
+      <!-- タブ1：自動配置パネル -->
+      <div id="tab-arrange" class="tab-content flex-1 overflow-y-auto p-3.5 space-y-4">
+        <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+          <div class="text-xs font-bold text-slate-700 mb-1.5">座席クリック時の動作モード</div>
+          <div class="grid grid-cols-2 gap-1.5 text-xs">
+            <button class="click-mode-btn bg-blue-600 text-white font-bold py-1.5 px-2 rounded text-left flex items-center gap-1" data-mode="swap">
+              <span>⇄</span> 座席入れ替え
+            </button>
+            <button class="click-mode-btn bg-white border border-slate-300 text-slate-700 font-bold py-1.5 px-2 rounded text-left flex items-center gap-1" data-mode="disable">
+              <span>🚫</span> 使用不可切替
+            </button>
+            <button class="click-mode-btn bg-white border border-slate-300 text-slate-700 font-bold py-1.5 px-2 rounded text-left flex items-center gap-1" data-mode="pin">
+              <span>📌</span> 座席固定ピン
+            </button>
+            <button class="click-mode-btn bg-white border border-slate-300 text-slate-700 font-bold py-1.5 px-2 rounded text-left flex items-center gap-1" data-mode="absent">
+              <span>✋</span> 当日欠席/見学
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1.5 leading-tight">
+            ※使用不可にした席は自動配置時に自動でスキップし、番号を詰めて漏れなく配置します（全10卓・最大40席）。
+          </p>
+        </div>
+
+        <!-- テレビ基準の配置パターン -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-black text-slate-800">自動配置（テレビ側＝右上基準）</span>
+            <button id="toggleCheckerStartBtn" class="text-[11px] bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold px-2 py-0.5 rounded hover:bg-indigo-100">
+              市松起点: <span id="checkerStartLabel">右端=男子</span>
+            </button>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-slate-500 pt-1">■ 性別ごと 出席番号順</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button onclick="runAutoArrange('gender-vertical')" class="bg-blue-50 hover:bg-blue-100 border border-blue-300 text-blue-900 font-bold text-xs py-2 px-2 rounded text-left transition">
+                <div>① 性別縦ごと</div>
+                <div class="text-[10px] font-normal text-blue-700">右列1〜6→中央→左列</div>
+              </button>
+              <button onclick="runAutoArrange('gender-horizontal')" class="bg-blue-50 hover:bg-blue-100 border border-blue-300 text-blue-900 font-bold text-xs py-2 px-2 rounded text-left transition">
+                <div>② 性別横ごと</div>
+                <div class="text-[10px] font-normal text-blue-700">テレビ側→扉側へ横順</div>
+              </button>
+            </div>
+
+            <div class="text-[11px] font-bold text-slate-500 pt-1.5">■ 性別市松模様（前後左右が異性・斜め前同性）</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button onclick="runAutoArrange('checker-vertical')" class="bg-purple-50 hover:bg-purple-100 border border-purple-300 text-purple-900 font-bold text-xs py-2 px-2 rounded text-left transition">
+                <div>③ 市松（縦順）</div>
+                <div class="text-[10px] font-normal text-purple-700">縦進行の出席番号順</div>
+              </button>
+              <button onclick="runAutoArrange('checker-horizontal')" class="bg-purple-50 hover:bg-purple-100 border border-purple-300 text-purple-900 font-bold text-xs py-2 px-2 rounded text-left transition">
+                <div>④ 市松（横順）</div>
+                <div class="text-[10px] font-normal text-purple-700">横進行の出席番号順</div>
+              </button>
+            </div>
+            <button onclick="runAutoArrange('checker-random')" class="w-full bg-purple-50 hover:bg-purple-100 border border-purple-300 text-purple-900 font-bold text-xs py-1.5 px-2.5 rounded text-left flex justify-between items-center transition">
+              <span>⑤ 市松模様（ランダムシャッフル）</span>
+              <span class="text-[10px] bg-purple-200 px-1.5 py-0.5 rounded">席替え用</span>
+            </button>
+
+            <div class="text-[11px] font-bold text-slate-500 pt-1.5">■ 性別関係なし（男女混合）</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button onclick="runAutoArrange('mixed-vertical')" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-xs py-2 px-2 rounded text-left transition">
+                <div>⑥ 混合（縦順）</div>
+                <div class="text-[10px] font-normal text-emerald-700">番号1から縦列順</div>
+              </button>
+              <button onclick="runAutoArrange('mixed-horizontal')" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-xs py-2 px-2 rounded text-left transition">
+                <div>⑦ 混合（横順）</div>
+                <div class="text-[10px] font-normal text-emerald-700">番号1から横列順</div>
+              </button>
+            </div>
+            <button onclick="runAutoArrange('random-all')" class="w-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-xs py-2 px-2.5 rounded text-left flex justify-between items-center transition">
+              <span>⑧ 完全ランダム（性別関係なし）</span>
+              <span class="text-[10px] bg-amber-200 px-1.5 py-0.5 rounded">抽選</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 教育的配慮オプション -->
+        <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+          <div class="text-xs font-bold text-slate-700">教育的配慮・一括操作</div>
+          <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <input type="checkbox" id="frontVisionCheck" class="rounded text-blue-600" checked />
+            <span>「前列優先（視力・配慮）」指定生徒を前2列へ配置</span>
+          </label>
+          <div class="flex items-center justify-between pt-1">
+            <button id="clearSeatsBtn" class="text-[11px] text-rose-600 hover:underline font-bold">
+              座席配置をクリア
+            </button>
+            <button id="enableAllSeatsBtn" class="text-[11px] text-slate-600 hover:underline">
+              使用不可を全解除
+            </button>
+          </div>
+        </div>
+
+        <!-- 未配置生徒アラートボックス（クリックで手動配置可能） -->
+        <div id="unassignedAlert" class="hidden bg-rose-50 border-2 border-rose-500 rounded-lg p-2.5 text-xs text-rose-900">
+          <div class="font-black flex items-center gap-1 text-rose-700 mb-1">
+            <span>⚠️ 未配置の生徒がいます（クリック後、空席をクリックで配置）</span>
+          </div>
+          <div id="unassignedList" class="flex flex-wrap gap-1 pt-1"></div>
+        </div>
+      </div>
+
+      <!-- タブ2：名簿管理・Excel貼付・授業除外設定 -->
+      <div id="tab-roster" class="tab-content hidden flex-1 flex flex-col overflow-hidden p-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-black text-slate-800" id="rosterClassTitle">2年1組 名簿</span>
+          <div class="flex gap-1">
+            <button id="openPasteModalBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2.5 py-1 rounded shadow-sm">
+              📋 Excel一括貼付
+            </button>
+            <button id="addStudentBtn" class="bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2 py-1 rounded">
+              ＋追加
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5 text-[11px] text-amber-900 leading-snug">
+          <strong>「受講」チェックを外す</strong>と、特別支援学級や別室授業等で<strong>授業を受けない生徒</strong>を名簿に残したまま座席配置から除外できます。
+        </div>
+
+        <div id="rosterSummary" class="flex justify-between items-center text-[11px] font-bold bg-slate-100 px-2.5 py-1 rounded text-slate-700">
+          <span id="rosterSummaryText">在籍: 38名 / 受講: 38名</span>
+          <button id="renumberBtn" class="text-[10px] text-blue-700 hover:underline">番号連番整理</button>
+        </div>
+
+        <div id="studentListContainer" class="flex-1 overflow-y-auto border border-slate-200 rounded divide-y divide-slate-100"></div>
+      </div>
+
+      <!-- タブ3：離すペア設定・表示設定・係設定・45クラス一括処理 -->
+      <div id="tab-options" class="tab-content hidden flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
+        <div class="bg-rose-50/60 border border-rose-200 rounded-lg p-2.5 space-y-2">
+          <div class="font-black text-rose-900">🚫 離すペア設定（ランダム席替え時）</div>
+          <p class="text-[11px] text-slate-600 leading-tight">
+            ランダム配置の際、同じ作業台や前後左右にならないよう自動で離します。
+          </p>
+          <div class="flex gap-1">
+            <select id="sepStudentA" class="flex-1 border border-slate-300 rounded px-1.5 py-1 text-[11px] bg-white"></select>
+            <span class="self-center font-bold text-slate-400">×</span>
+            <select id="sepStudentB" class="flex-1 border border-slate-300 rounded px-1.5 py-1 text-[11px] bg-white"></select>
+            <button id="addSepPairBtn" class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-2 py-1 rounded text-[11px] shrink-0">
+              追加
+            </button>
+          </div>
+          <div id="sepPairList" class="space-y-1"></div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-black text-slate-800">座席表の表示カスタマイズ</div>
+
+          <!-- 生徒名の文字倍率スライダー -->
+          <div class="p-2.5 bg-blue-50/60 rounded border border-blue-200 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-blue-950">生徒名の文字サイズ倍率</span>
+              <div class="flex items-center gap-1.5">
+                <span id="sidebarFontScaleLabel" class="font-black text-blue-700 text-sm">100%</span>
+                <button id="resetFontScaleBtn" class="text-[10px] bg-white border border-slate-300 px-1.5 py-0.5 rounded hover:bg-slate-100">標準に戻す</button>
+              </div>
+            </div>
+            <input id="fontScaleSlider" type="range" min="70" max="160" step="5" value="100" class="w-full accent-blue-600 cursor-pointer" />
+            <div class="flex justify-between text-[10px] text-slate-500">
+              <span>70% (小さめ)</span>
+              <span>100% (標準)</span>
+              <span>160% (特大)</span>
+            </div>
+          </div>
+
+          <label class="flex items-center justify-between p-2 bg-slate-50 rounded border border-slate-200 cursor-pointer">
+            <span>出席番号を表示する</span>
+            <input type="checkbox" id="showNumberCheck" checked />
+          </label>
+          <label class="flex items-center justify-between p-2 bg-slate-50 rounded border border-slate-200 cursor-pointer">
+            <span>ふりがなを表示する（登録時）</span>
+            <input type="checkbox" id="showKanaCheck" />
+          </label>
+          <label class="flex items-center justify-between p-2 bg-slate-50 rounded border border-slate-200 cursor-pointer">
+            <span>男女別の薄い背景色をつける</span>
+            <input type="checkbox" id="genderColorCheck" checked />
+          </label>
+          <label class="flex items-center justify-between p-2 bg-slate-50 rounded border border-slate-200 cursor-pointer">
+            <span>作業台に「班番号（1班〜10班）」を表示</span>
+            <input type="checkbox" id="showGroupCheck" />
+          </label>
+
+          <!-- 各班の実習役割カスタマイズ -->
+          <div class="p-2.5 bg-slate-50 rounded border border-slate-200 space-y-2">
+            <label class="flex items-center justify-between cursor-pointer font-bold text-slate-800">
+              <span>各班の「実習役割」を表示・設定</span>
+              <input type="checkbox" id="showRoleCheck" />
+            </label>
+            <div class="text-[11px] text-slate-500">
+              各卓の4つの位置（左上・右上・左下・右下）の役割名を自由に設定できます（空欄で非表示）。
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+              <div>
+                <span class="text-[10px] text-slate-500 block">左上席の役割</span>
+                <input id="roleTLInput" type="text" value="班長" placeholder="例: 班長" class="w-full border border-slate-300 rounded px-2 py-1 text-xs bg-white font-bold" />
+              </div>
+              <div>
+                <span class="text-[10px] text-slate-500 block">右上席の役割</span>
+                <input id="roleTRInput" type="text" value="安全係" placeholder="例: 安全係" class="w-full border border-slate-300 rounded px-2 py-1 text-xs bg-white font-bold" />
+              </div>
+              <div>
+                <span class="text-[10px] text-slate-500 block">左下席の役割</span>
+                <input id="roleBLInput" type="text" value="用具係" placeholder="例: 用具係" class="w-full border border-slate-300 rounded px-2 py-1 text-xs bg-white font-bold" />
+              </div>
+              <div>
+                <span class="text-[10px] text-slate-500 block">右下席の役割</span>
+                <input id="roleBRInput" type="text" value="清掃係" placeholder="例: 清掃係" class="w-full border border-slate-300 rounded px-2 py-1 text-xs bg-white font-bold" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="font-black text-slate-800">下部・注意事項メッセージ編集</div>
+          <textarea id="footerNoteInput" rows="3" class="w-full border border-slate-300 rounded p-2 text-xs focus:outline-none focus:border-blue-500">技術の作業は基本的には個人(一人作業)です。わからなくなった場合は周りの人に聞くか、手を挙げて先生を呼んでください。</textarea>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-slate-200">
+          <div class="font-black text-slate-800">全45クラス 一括操作・データ保存</div>
+          <button id="bulkArrangeAllBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-3 rounded text-left flex items-center justify-between">
+            <span>⚡ 名簿登録済の全クラスを一括自動配置</span>
+            <span>→</span>
+          </button>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button id="exportJsonBtn" class="bg-slate-700 hover:bg-slate-800 text-white font-bold py-2 px-2 rounded text-center">
+              💾 全データ保存(JSON)
+            </button>
+            <label class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2 px-2 rounded text-center cursor-pointer">
+              📂 データ読込
+              <input type="file" id="importJsonInput" accept=".json" class="hidden" />
+            </label>
+          </div>
+          <button id="loadSampleBtn" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-600 py-1.5 px-2 rounded text-[11px]">
+            デモ用サンプル名簿（38名）を現在のクラスに読込
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右側メインキャンバス：座席表プレビュー＆A3印刷対象エリア -->
+    <main class="main-workspace flex-1 overflow-auto bg-slate-200/80 p-6 flex justify-center items-start">
+      <div id="scaleWrapper" class="scale-wrapper origin-top transition-transform duration-150">
+        <div id="printSheet" class="print-sheet sheet-a3-portrait color-mode-gender"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Excel名簿一括貼り付けモーダル -->
+  <div id="pasteModal" class="no-print hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-2xl w-full p-5 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h2 class="font-black text-base text-slate-800">📋 Excel学年全体名簿・クラス名簿 一括貼り付け</h2>
+        <button id="closePasteModalBtn" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        Excelの名簿（<strong>5桁番号・氏名・フリガナ・性別</strong> の列、または <strong>出席番号・氏名・性別</strong>）をコピーして貼り付けてください。<br>
+        ※5桁番号（例：<code class="bg-slate-100 px-1">20101</code>〜<code class="bg-slate-100 px-1">21540</code>）が含まれる場合、<strong>3学年×15クラス（全45クラス）へ自動で一括振り分け</strong>します。
+      </p>
+      <div class="flex items-center gap-3 text-xs bg-slate-50 p-2 rounded border">
+        <label class="flex items-center gap-1.5 font-bold cursor-pointer">
+          <input type="radio" name="pasteTarget" value="auto" checked />
+          <span>5桁番号から学年・組を自動判別（全45クラス一括）</span>
+        </label>
+        <label class="flex items-center gap-1.5 font-bold cursor-pointer">
+          <input type="radio" name="pasteTarget" value="current" />
+          <span id="pasteCurrentLabel">現在のクラスのみに上書き登録</span>
+        </label>
+      </div>
+      <textarea id="pasteTextarea" rows="10" placeholder="例：&#10;20101	秋葉 涼真	アキバ リョウマ	男&#10;20102	荒畑 旬	アラハタ シュン	男&#10;20103	池田 恋華	イケダ コハナ	女"
+        class="w-full border border-slate-300 rounded-lg p-2.5 text-xs font-mono focus:outline-none focus:border-blue-500"></textarea>
+      <div class="flex justify-end gap-2 pt-1">
+        <button id="cancelPasteBtn" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded">キャンセル</button>
+        <button id="execPasteBtn" class="px-5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded shadow">
+          名簿を取り込んで自動反映
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. 座席レイアウト定義（全10卓・1卓4人掛け＝計40席）
+     *************************************************************************/
+    const SEAT_DEFINITIONS = [
+      // --- 右列（テレビ側：4卓16席） ---
+      { id: 'R1_TL', desk: 'R1', group: 1, row: 0, col: 4, pos: 'TL', vOrder: 1,  hOrder: 2 },
+      { id: 'R1_TR', desk: 'R1', group: 1, row: 0, col: 5, pos: 'TR', vOrder: 2,  hOrder: 1 },
+      { id: 'R1_BL', desk: 'R1', group: 1, row: 1, col: 4, pos: 'BL', vOrder: 3,  hOrder: 8 },
+      { id: 'R1_BR', desk: 'R1', group: 1, row: 1, col: 5, pos: 'BR', vOrder: 4,  hOrder: 7 },
+
+      { id: 'R2_TL', desk: 'R2', group: 4, row: 2, col: 4, pos: 'TL', vOrder: 5,  hOrder: 14 },
+      { id: 'R2_TR', desk: 'R2', group: 4, row: 2, col: 5, pos: 'TR', vOrder: 6,  hOrder: 13 },
+      { id: 'R2_BL', desk: 'R2', group: 4, row: 3, col: 4, pos: 'BL', vOrder: 7,  hOrder: 20 },
+      { id: 'R2_BR', desk: 'R2', group: 4, row: 3, col: 5, pos: 'BR', vOrder: 8,  hOrder: 19 },
+
+      { id: 'R3_TL', desk: 'R3', group: 7, row: 4, col: 4, pos: 'TL', vOrder: 9,  hOrder: 26 },
+      { id: 'R3_TR', desk: 'R3', group: 7, row: 4, col: 5, pos: 'TR', vOrder: 10, hOrder: 25 },
+      { id: 'R3_BL', desk: 'R3', group: 7, row: 5, col: 4, pos: 'BL', vOrder: 11, hOrder: 32 },
+      { id: 'R3_BR', desk: 'R3', group: 7, row: 5, col: 5, pos: 'BR', vOrder: 12, hOrder: 31 },
+
+      { id: 'R4_TL', desk: 'R4', group: 10, row: 6, col: 4, pos: 'TL', vOrder: 37, hOrder: 38 },
+      { id: 'R4_TR', desk: 'R4', group: 10, row: 6, col: 5, pos: 'TR', vOrder: 38, hOrder: 37 },
+      { id: 'R4_BL', desk: 'R4', group: 10, row: 7, col: 4, pos: 'BL', vOrder: 39, hOrder: 40 },
+      { id: 'R4_BR', desk: 'R4', group: 10, row: 7, col: 5, pos: 'BR', vOrder: 40, hOrder: 39 },
+
+      // --- 中央列（黒板正面：3卓12席） ---
+      { id: 'C1_TL', desk: 'C1', group: 2, row: 0, col: 2, pos: 'TL', vOrder: 13, hOrder: 4 },
+      { id: 'C1_TR', desk: 'C1', group: 2, row: 0, col: 3, pos: 'TR', vOrder: 14, hOrder: 3 },
+      { id: 'C1_BL', desk: 'C1', group: 2, row: 1, col: 2, pos: 'BL', vOrder: 15, hOrder: 10 },
+      { id: 'C1_BR', desk: 'C1', group: 2, row: 1, col: 3, pos: 'BR', vOrder: 16, hOrder: 9 },
+
+      { id: 'C2_TL', desk: 'C2', group: 5, row: 2, col: 2, pos: 'TL', vOrder: 17, hOrder: 16 },
+      { id: 'C2_TR', desk: 'C2', group: 5, row: 2, col: 3, pos: 'TR', vOrder: 18, hOrder: 15 },
+      { id: 'C2_BL', desk: 'C2', group: 5, row: 3, col: 2, pos: 'BL', vOrder: 19, hOrder: 22 },
+      { id: 'C2_BR', desk: 'C2', group: 5, row: 3, col: 3, pos: 'BR', vOrder: 20, hOrder: 21 },
+
+      { id: 'C3_TL', desk: 'C3', group: 8, row: 4, col: 2, pos: 'TL', vOrder: 21, hOrder: 28 },
+      { id: 'C3_TR', desk: 'C3', group: 8, row: 4, col: 3, pos: 'TR', vOrder: 22, hOrder: 27 },
+      { id: 'C3_BL', desk: 'C3', group: 8, row: 5, col: 2, pos: 'BL', vOrder: 23, hOrder: 34 },
+      { id: 'C3_BR', desk: 'C3', group: 8, row: 5, col: 3, pos: 'BR', vOrder: 24, hOrder: 33 },
+
+      // --- 左列（扉側：3卓12席） ---
+      { id: 'L1_TL', desk: 'L1', group: 3, row: 0, col: 0, pos: 'TL', vOrder: 25, hOrder: 6 },
+      { id: 'L1_TR', desk: 'L1', group: 3, row: 0, col: 1, pos: 'TR', vOrder: 26, hOrder: 5 },
+      { id: 'L1_BL', desk: 'L1', group: 3, row: 1, col: 0, pos: 'BL', vOrder: 27, hOrder: 12 },
+      { id: 'L1_BR', desk: 'L1', group: 3, row: 1, col: 1, pos: 'BR', vOrder: 28, hOrder: 11 },
+
+      { id: 'L2_TL', desk: 'L2', group: 6, row: 2, col: 0, pos: 'TL', vOrder: 29, hOrder: 18 },
+      { id: 'L2_TR', desk: 'L2', group: 6, row: 2, col: 1, pos: 'TR', vOrder: 30, hOrder: 17 },
+      { id: 'L2_BL', desk: 'L2', group: 6, row: 3, col: 0, pos: 'BL', vOrder: 31, hOrder: 24 },
+      { id: 'L2_BR', desk: 'L2', group: 6, row: 3, col: 1, pos: 'BR', vOrder: 32, hOrder: 23 },
+
+      { id: 'L3_TL', desk: 'L3', group: 9, row: 4, col: 0, pos: 'TL', vOrder: 33, hOrder: 30 },
+      { id: 'L3_TR', desk: 'L3', group: 9, row: 4, col: 1, pos: 'TR', vOrder: 34, hOrder: 29 },
+      { id: 'L3_BL', desk: 'L3', group: 9, row: 5, col: 0, pos: 'BL', vOrder: 35, hOrder: 36 },
+      { id: 'L3_BR', desk: 'L3', group: 9, row: 5, col: 1, pos: 'BR', vOrder: 36, hOrder: 35 }
+    ];
+
+    const FEMALE_VERTICAL_SLOTS = [
+      'R1_TL', 'R1_BL', 'R2_TL', 'R2_BL', 'R3_TL', 'R3_BL',
+      'C1_TL', 'C1_BL', 'C2_TL', 'C2_BL', 'C3_TL', 'C3_BL',
+      'L1_TL', 'L1_BL', 'L2_TL', 'L2_BL', 'L3_TL', 'L3_BL',
+      'R4_TL', 'R4_BL'
+    ];
+    const MALE_VERTICAL_SLOTS = [
+      'R1_TR', 'R1_BR', 'R2_TR', 'R2_BR', 'R3_TR', 'R3_BR',
+      'C1_TR', 'C1_BR', 'C2_TR', 'C2_BR', 'C3_TR', 'C3_BR',
+      'L1_TR', 'L1_BR', 'L2_TR', 'L2_BR', 'L3_TR', 'L3_BR',
+      'R4_TR', 'R4_BR'
+    ];
+
+    const FEMALE_HORIZONTAL_SLOTS = [
+      'R1_TL', 'C1_TL', 'L1_TL', 'R1_BL', 'C1_BL', 'L1_BL',
+      'R2_TL', 'C2_TL', 'L2_TL', 'R2_BL', 'C2_BL', 'L2_BL',
+      'R3_TL', 'C3_TL', 'L3_TL', 'R3_BL', 'C3_BL', 'L3_BL',
+      'R4_TL', 'R4_BL'
+    ];
+    const MALE_HORIZONTAL_SLOTS = [
+      'R1_TR', 'C1_TR', 'L1_TR', 'R1_BR', 'C1_BR', 'L1_BR',
+      'R2_TR', 'C2_TR', 'L2_TR', 'R2_BR', 'C2_BR', 'L2_BR',
+      'R3_TR', 'C3_TR', 'L3_TR', 'R3_BR', 'C3_BR', 'L3_BR',
+      'R4_TR', 'R4_BR'
+    ];
+
+    /*************************************************************************
+     * 2. アプリケーション状態管理（3学年×15クラス＝全45クラス）
+     *************************************************************************/
+    const STORAGE_KEY = 'special_classroom_seating_v7_40seats';
+
+    let appState = {
+      currentGrade: '2',
+      currentClass: '1',
+      roomName: '金木工室',
+      perspective: 'student',
+      paperSize: 'a3-portrait',
+      zoom: 0.65,
+      clickMode: 'swap',
+      checkerStartGender: 'M',
+      lastMode: 'gender-vertical',
+      options: {
+        showNumber: true,
+        showKana: false,
+        genderColor: true,
+        showGroup: false,
+        showRole: false,
+        roleNames: {
+          TL: '班長',
+          TR: '安全係',
+          BL: '用具係',
+          BR: '清掃係'
+        },
+        frontVision: true,
+        fontScale: 100,
+        footerNote: '技術の作業は基本的には個人(一人作業)です。わからなくなった場合は周りの人に聞くか、手を挙げて先生を呼んでください。'
+      },
+      classes: {}
+    };
+
+    let selectedSwapSeatId = null;
+    let selectedUnassignedStudentId = null;
+
+    function getClassKey(g = appState.currentGrade, c = appState.currentClass) {
+      return `${g}-${c}`;
+    }
+
+    function ensureClassData(key) {
+      if (!appState.classes[key]) {
+        const seats = {};
+        SEAT_DEFINITIONS.forEach(s => {
+          seats[s.id] = { studentId: null, disabled: false, pinned: false, absent: false, customRole: null };
+        });
+        appState.classes[key] = {
+          students: [],
+          seats,
+          sepPairs: []
+        };
+      }
+      delete appState.classes[key].seats.C3_AUX;
+      delete appState.classes[key].seats.R4_AUX;
+      SEAT_DEFINITIONS.forEach(s => {
+        if (!appState.classes[key].seats[s.id]) {
+          appState.classes[key].seats[s.id] = { studentId: null, disabled: false, pinned: false, absent: false, customRole: null };
+        }
+      });
+      if (!appState.classes[key].sepPairs) {
+        appState.classes[key].sepPairs = [];
+      }
+      return appState.classes[key];
+    }
+
+    function createSampleStudents(grade, cls) {
+      const sampleNames = [
+        ['秋葉 涼真', 'アキバ リョウマ', 'M'], ['荒畑 旬', 'アラハタ シュン', 'M'],
+        ['池田 恋華', 'イケダ コハナ', 'F'], ['池本 唯菜', 'イケモト ユイナ', 'F'],
+        ['一井 萌々果', 'イチイノ モモカ', 'F'], ['今井 蒼太', 'イマイ ソウタ', 'M'],
+        ['梶本 心楽', 'カジモト ココラ', 'F'], ['金井 勇心', 'カナイ ユウシン', 'M'],
+        ['菅野 凪咲', 'カンノ ナギサ', 'F'], ['北迫 愛莉', 'キタサコ アイリ', 'F'],
+        ['倉藤 佑衣', 'クラトウ ユイ', 'F'], ['河野 奎人', 'コウノ ケイト', 'M'],
+        ['小林 千泰', 'コバヤシ チヒロ', 'M'], ['古山 晴太', 'コヤマ ハルタ', 'M'],
+        ['酒井 統也', 'サカイ トウヤ', 'M'], ['山洞 空大', 'サンドウ コウダイ', 'M'],
+        ['菅間 由宇', 'スガマ ユウ', 'F'], ['鈴木 開', 'スズキ ヒラク', 'M'],
+        ['鈴木 優花', 'スズキ ユウカ', 'F'], ['高宮 瑠花', 'タカミヤ ルカ', 'F'],
+        ['玉野 莉音', 'タマノ リネ', 'F'], ['豊田 莉央', 'トヨダ リオ', 'F'],
+        ['長井 翼', 'ナガイ ツバサ', 'M'], ['中村 早良', 'ナカムラ サラ', 'F'],
+        ['中村 日世理', 'ナカムラ ヒヨリ', 'F'], ['成田 心結', 'ナリタ コトネ', 'F'],
+        ['藤原 心結', 'フジワラ ミユ', 'F'], ['松倉 杏璃', 'マツクラ アンリ', 'F'],
+        ['松田 脩', 'マツダ シュウ', 'M'], ['宮河 未来', 'ミヤガワ ミク', 'F'],
+        ['森 新', 'モリ アラタ', 'M'], ['森谷 照高', 'モリヤ テルタカ', 'M'],
+        ['谷田部 リッキー', 'ヤタベ リッキー', 'M'], ['山内 結里加', 'ヤマウチ ユリカ', 'F'],
+        ['山田 奏太', 'ヤマダ カナタ', 'M'], ['米澤 創太', 'ヨネザワ ソウタ', 'M'],
+        ['綿貫 晟', 'ワタヌキ ジョウ', 'M'], ['クリストファー・アレキサンダー', 'クリストファー', 'M']
+      ];
+      return sampleNames.map((item, idx) => ({
+        id: `st_${grade}_${cls}_${idx + 1}`,
+        number: idx + 1,
+        name: item[0],
+        kana: item[1],
+        gender: item[2],
+        active: true,
+        frontPriority: false
+      }));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.warn('Save failed:', e);
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState = {
+            ...appState,
+            ...parsed,
+            options: {
+              ...appState.options,
+              ...(parsed.options || {}),
+              roleNames: {
+                ...appState.options.roleNames,
+                ...((parsed.options && parsed.options.roleNames) || {})
+              }
+            }
+          };
+        }
+      } catch (e) {
+        console.warn('Load failed:', e);
+      }
+      const key = getClassKey();
+      const clsData = ensureClassData(key);
+      if (clsData.students.length === 0 && Object.keys(appState.classes).length <= 1) {
+        clsData.students = createSampleStudents(appState.currentGrade, appState.currentClass);
+        arrangeClassSeats(clsData, 'gender-vertical');
+      }
+    }
+
+    /*************************************************************************
+     * 3. 自動座席配置アルゴリズム
+     *************************************************************************/
+    function shuffleArray(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function countSepViolations(clsData) {
+      if (!clsData.sepPairs || clsData.sepPairs.length === 0) return 0;
+      const stToDef = {};
+      SEAT_DEFINITIONS.forEach(def => {
+        const stId = clsData.seats[def.id].studentId;
+        if (stId) stToDef[stId] = def;
+      });
+      let penalty = 0;
+      clsData.sepPairs.forEach(([idA, idB]) => {
+        const dA = stToDef[idA];
+        const dB = stToDef[idB];
+        if (!dA || !dB) return;
+        if (dA.desk === dB.desk) penalty += 10;
+        if (Math.abs(dA.row - dB.row) + Math.abs(dA.col - dB.col) <= 1) penalty += 5;
+      });
+      return penalty;
+    }
+
+    function arrangeClassSeats(clsData, mode) {
+      const isRandomMode = (mode === 'checker-random' || mode === 'random-all');
+      const maxAttempts = (isRandomMode && clsData.sepPairs && clsData.sepPairs.length > 0) ? 40 : 1;
+
+      let bestSnapshot = null;
+      let bestPenalty = Infinity;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        executeSingleArrange(clsData, mode);
+        const penalty = countSepViolations(clsData);
+        if (penalty < bestPenalty) {
+          bestPenalty = penalty;
+          bestSnapshot = JSON.parse(JSON.stringify(clsData.seats));
+        }
+        if (bestPenalty === 0) break;
+      }
+
+      if (bestSnapshot) {
+        clsData.seats = bestSnapshot;
+      }
+    }
+
+    function executeSingleArrange(clsData, mode) {
+      const activeStudents = clsData.students
+        .filter(s => s.active !== false)
+        .sort((a, b) => a.number - b.number);
+
+      const pinnedStudentIds = new Set();
+      SEAT_DEFINITIONS.forEach(def => {
+        const seat = clsData.seats[def.id];
+        if (seat.disabled) {
+          seat.studentId = null;
+          seat.pinned = false;
+        } else if (seat.pinned && seat.studentId) {
+          const st = activeStudents.find(s => s.id === seat.studentId);
+          if (st) {
+            pinnedStudentIds.add(seat.studentId);
+          } else {
+            seat.pinned = false;
+            seat.studentId = null;
+          }
+        } else {
+          seat.studentId = null;
+        }
+      });
+
+      const unpinnedStudents = activeStudents.filter(s => !pinnedStudentIds.has(s.id));
+      const availableSeatDefs = SEAT_DEFINITIONS.filter(def => {
+        const s = clsData.seats[def.id];
+        return !s.disabled && !s.pinned;
+      });
+
+      const useFront = appState.options.frontVision;
+      const prioritizeFront = (list) => {
+        if (!useFront) return list;
+        const f = list.filter(s => s.frontPriority);
+        const n = list.filter(s => !s.frontPriority);
+        return [...f, ...n];
+      };
+
+      if (mode === 'gender-vertical' || mode === 'gender-horizontal') {
+        const fSlotOrder = mode === 'gender-vertical' ? FEMALE_VERTICAL_SLOTS : FEMALE_HORIZONTAL_SLOTS;
+        const mSlotOrder = mode === 'gender-vertical' ? MALE_VERTICAL_SLOTS : MALE_HORIZONTAL_SLOTS;
+
+        const females = prioritizeFront(unpinnedStudents.filter(s => s.gender === 'F'));
+        const males = prioritizeFront(unpinnedStudents.filter(s => s.gender === 'M'));
+
+        const validFSlots = fSlotOrder
+          .map(id => SEAT_DEFINITIONS.find(d => d.id === id))
+          .filter(d => d && !clsData.seats[d.id].disabled && !clsData.seats[d.id].pinned);
+
+        const usedSeatIds = new Set();
+        females.forEach((st, idx) => {
+          if (idx < validFSlots.length) {
+            clsData.seats[validFSlots[idx].id].studentId = st.id;
+            usedSeatIds.add(validFSlots[idx].id);
+          }
+        });
+
+        const validMSlots = mSlotOrder
+          .map(id => SEAT_DEFINITIONS.find(d => d.id === id))
+          .filter(d => d && !clsData.seats[d.id].disabled && !clsData.seats[d.id].pinned && !usedSeatIds.has(d.id));
+
+        males.forEach((st, idx) => {
+          if (idx < validMSlots.length) {
+            clsData.seats[validMSlots[idx].id].studentId = st.id;
+            usedSeatIds.add(validMSlots[idx].id);
+          }
+        });
+
+        const placedIds = new Set(Object.values(clsData.seats).map(s => s.studentId).filter(Boolean));
+        const overflowStudents = unpinnedStudents.filter(s => !placedIds.has(s.id));
+        const remainingSeats = availableSeatDefs.filter(d => !usedSeatIds.has(d.id));
+        overflowStudents.forEach((st, idx) => {
+          if (idx < remainingSeats.length) {
+            clsData.seats[remainingSeats[idx].id].studentId = st.id;
+          }
+        });
+
+      } else if (mode.startsWith('checker-')) {
+        const startParity = appState.checkerStartGender === 'M' ? 1 : 0;
+        const isRandom = mode === 'checker-random';
+        const sortKey = mode === 'checker-horizontal' ? 'hOrder' : 'vOrder';
+
+        let males = unpinnedStudents.filter(s => s.gender === 'M');
+        let females = unpinnedStudents.filter(s => s.gender === 'F');
+        if (isRandom) {
+          males = shuffleArray(males);
+          females = shuffleArray(females);
+        }
+        males = prioritizeFront(males);
+        females = prioritizeFront(females);
+
+        const orderedSeats = [...availableSeatDefs].sort((a, b) => a[sortKey] - b[sortKey]);
+        const usedIds = new Set();
+
+        orderedSeats.forEach(def => {
+          const parity = (def.row + def.col) % 2;
+          const wantMale = (parity === startParity);
+          if (wantMale && males.length > 0) {
+            clsData.seats[def.id].studentId = males.shift().id;
+            usedIds.add(def.id);
+          } else if (!wantMale && females.length > 0) {
+            clsData.seats[def.id].studentId = females.shift().id;
+            usedIds.add(def.id);
+          }
+        });
+
+        const leftovers = [...males, ...females];
+        const freeSeats = orderedSeats.filter(d => !usedIds.has(d.id));
+        leftovers.forEach((st, i) => {
+          if (i < freeSeats.length) {
+            clsData.seats[freeSeats[i].id].studentId = st.id;
+          }
+        });
+
+      } else {
+        const sortKey = mode === 'mixed-horizontal' ? 'hOrder' : 'vOrder';
+        const orderedSeats = [...availableSeatDefs].sort((a, b) => a[sortKey] - b[sortKey]);
+
+        let pool = mode === 'random-all' ? shuffleArray(unpinnedStudents) : [...unpinnedStudents];
+        pool = prioritizeFront(pool);
+
+        pool.forEach((st, idx) => {
+          if (idx < orderedSeats.length) {
+            clsData.seats[orderedSeats[idx].id].studentId = st.id;
+          }
+        });
+      }
+    }
+
+    function runAutoArrange(mode) {
+      appState.lastMode = mode;
+      selectedUnassignedStudentId = null;
+      const clsData = ensureClassData(getClassKey());
+      arrangeClassSeats(clsData, mode);
+      saveState();
+      renderAll();
+    }
+
+    /*************************************************************************
+     * 4. 名簿漏れ・座席不足のリアルタイム照合チェック
+     *************************************************************************/
+    function auditClassAssignment(clsData) {
+      const activeStudents = clsData.students.filter(s => s.active !== false);
+      const assignedIds = new Set();
+      let enabledSeatCount = 0;
+
+      SEAT_DEFINITIONS.forEach(def => {
+        const seat = clsData.seats[def.id];
+        if (!seat.disabled) enabledSeatCount++;
+        if (seat.studentId) assignedIds.add(seat.studentId);
+      });
+
+      const unassigned = activeStudents.filter(s => !assignedIds.has(s.id));
+      return {
+        totalRoster: clsData.students.length,
+        activeCount: activeStudents.length,
+        assignedCount: assignedIds.size,
+        enabledSeatCount,
+        unassigned
+      };
+    }
+
+    /*************************************************************************
+     * 5. 長い名前自動縮小 ＋ ユーザー指定の文字倍率（%）適用
+     *************************************************************************/
+    function getDynamicNameStyle(name, isLandscape) {
+      const len = (name || '').length;
+      const scale = (appState.options.fontScale || 100) / 100;
+      let baseSize = 17;
+      let extra = 'line-height: 1.15;';
+
+      if (isLandscape) {
+        if (len <= 4) baseSize = 15;
+        else if (len <= 6) baseSize = 13;
+        else if (len <= 8) baseSize = 11;
+        else { baseSize = 9.5; extra = 'line-height: 1.05; word-break: break-all;'; }
+      } else {
+        if (len <= 4) baseSize = 17;
+        else if (len <= 6) baseSize = 14;
+        else if (len <= 8) baseSize = 11.5;
+        else { baseSize = 10; extra = 'line-height: 1.05; word-break: break-all;'; }
+      }
+
+      const finalPx = (baseSize * scale).toFixed(1);
+      return `font-size: ${finalPx}px; ${extra}`;
+    }
+
+    function updateFontScaleUI() {
+      const val = appState.options.fontScale || 100;
+      document.getElementById('headerFontScaleLabel').textContent = `${val}%`;
+      document.getElementById('sidebarFontScaleLabel').textContent = `${val}%`;
+      document.getElementById('fontScaleSlider').value = String(val);
+    }
+
+    function setFontScale(newScale) {
+      const clamped = Math.max(70, Math.min(160, newScale));
+      appState.options.fontScale = clamped;
+      updateFontScaleUI();
+      saveState();
+      renderSheet();
+    }
+
+    /*************************************************************************
+     * 6. 座席表シート（A3縦・A3横・A4縦）レンダリング
+     *************************************************************************/
+    function getSeatRoleText(seatDef, seat) {
+      if (seat.customRole !== null && seat.customRole !== undefined) {
+        return seat.customRole;
+      }
+      return (appState.options.roleNames && appState.options.roleNames[seatDef.pos]) || '';
+    }
+
+    function renderSeatCell(seatDef, clsData, isLandscape) {
+      const seat = clsData.seats[seatDef.id];
+      const student = seat.studentId ? clsData.students.find(s => s.id === seat.studentId) : null;
+      const isSelected = selectedSwapSeatId === seatDef.id;
+      const scale = (appState.options.fontScale || 100) / 100;
+      const roleText = getSeatRoleText(seatDef, seat);
+
+      let classes = ['seat-box'];
+      if (isSelected) classes.push('selected-swap');
+      if (seat.pinned) classes.push('pinned');
+      if (seat.disabled) classes.push('disabled-seat');
+      if (seat.absent) classes.push('absent-seat');
+      if (student && !seat.disabled) {
+        classes.push(student.gender === 'M' ? 'seat-male' : 'seat-female');
+      }
+
+      const roleBadgeHtml = (appState.options.showRole && roleText)
+        ? `<span onclick="editSingleSeatRole(event, '${seatDef.id}')" title="クリックで役割を個別変更" class="absolute bottom-0.5 right-1 text-[10px] text-slate-600 font-bold hover:text-blue-700 hover:underline">${escapeHtml(roleText)}</span>`
+        : '';
+
+      if (seat.disabled) {
+        return `
+          <div class="${classes.join(' ')}" data-seat-id="${seatDef.id}" title="使用不可（クリックで解除）">
+            <span class="text-[11px] font-bold tracking-widest">使用不可</span>
+          </div>
+        `;
+      }
+
+      if (!student) {
+        return `
+          <div class="${classes.join(' ')}" data-seat-id="${seatDef.id}">
+            ${seat.pinned ? '<span class="no-print-badge absolute top-0.5 right-0.5 text-[10px]">📌</span>' : ''}
+            ${roleBadgeHtml}
+            <span class="text-[11px] text-slate-300">空席</span>
+          </div>
+        `;
+      }
+
+      const numText = appState.options.showNumber ? `${student.number}` : '';
+      const kanaText = (appState.options.showKana && student.kana) ? student.kana : '';
+      const nameStyle = getDynamicNameStyle(student.name, isLandscape);
+      const numPx = Math.max(9, Math.round(11 * Math.min(1.25, scale)));
+      const kanaPx = Math.max(8, Math.round(9 * Math.min(1.25, scale)));
+
+      return `
+        <div class="${classes.join(' ')}" data-seat-id="${seatDef.id}">
+          ${seat.pinned ? '<span class="no-print-badge absolute top-0.5 right-0.5 text-[10px]">📌</span>' : ''}
+          ${seat.absent ? '<span class="absolute top-0.5 left-1 text-[9px] font-bold text-slate-500">欠/見</span>' : ''}
+          ${roleBadgeHtml}
+          ${(numText || kanaText) ? `
+            <div class="flex items-center justify-center gap-1 w-full">
+              ${numText ? `<span class="font-bold text-slate-600 shrink-0" style="font-size:${numPx}px;">${numText}</span>` : ''}
+              ${kanaText ? `<span class="text-slate-500 truncate" style="font-size:${kanaPx}px;">${kanaText}</span>` : ''}
+            </div>
+          ` : ''}
+          <div class="seat-name font-bold text-slate-950 text-center w-full px-0.5" style="${nameStyle}">
+            ${escapeHtml(student.name)}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDeskUnit(seatIds, clsData, isLandscape) {
+      const firstDef = SEAT_DEFINITIONS.find(d => d.id === seatIds[0]);
+
+      // つぶれない・見切れない班番号ヘッダーバー（作業台の内側上部に配置）
+      const groupHeaderHtml = appState.options.showGroup
+        ? `<div class="bg-slate-800 text-white text-[11px] font-black text-center py-0.5 tracking-widest shrink-0 leading-tight">${firstDef.group} 班</div>`
+        : '';
+
+      const orderedIds = appState.perspective === 'student'
+        ? seatIds
+        : [seatIds[3], seatIds[2], seatIds[1], seatIds[0]];
+
+      const cellsHtml = orderedIds.map(id => {
+        const def = SEAT_DEFINITIONS.find(d => d.id === id);
+        return renderSeatCell(def, clsData, isLandscape);
+      }).join('');
+
+      return `
+        <div class="desk-table">
+          ${groupHeaderHtml}
+          <div class="desk-grid-2x2">
+            ${cellsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSheet() {
+      const sheet = document.getElementById('printSheet');
+      const clsData = ensureClassData(getClassKey());
+      const audit = auditClassAssignment(clsData);
+      const isTeacher = appState.perspective === 'teacher';
+      const isLandscape = appState.paperSize === 'a3-landscape';
+
+      sheet.className = `print-sheet sheet-${appState.paperSize} ${appState.options.genderColor ? 'color-mode-gender' : ''}`;
+
+      const activeStudents = clsData.students.filter(s => s.active !== false);
+      const maleCount = activeStudents.filter(s => s.gender === 'M').length;
+      const femaleCount = activeStudents.filter(s => s.gender === 'F').length;
+
+      const headerBar = `
+        <div class="flex items-end justify-between border-b-2 border-slate-900 pb-1.5 shrink-0">
+          <div class="flex items-baseline gap-3">
+            <span class="text-lg font-black tracking-wide">${escapeHtml(appState.roomName)} 座席表</span>
+            <span class="text-xl font-black bg-slate-900 text-white px-3 py-0.5 rounded-sm">
+              ${appState.currentGrade}年 ${appState.currentClass}組
+            </span>
+          </div>
+          <div class="flex items-center gap-4 text-xs font-bold text-slate-700">
+            <span>受講人数: ${audit.activeCount}名（男子 ${maleCount}名 / 女子 ${femaleCount}名）</span>
+            <span>視点: ${isTeacher ? '教師側（教卓視点）' : '生徒側'}</span>
+          </div>
+        </div>
+      `;
+
+      const boardBar = isTeacher ? `
+        <div class="grid grid-cols-12 gap-3 items-center shrink-0">
+          <div class="col-span-2 border-2 border-slate-900 py-1.5 text-center font-black text-sm">テレビ</div>
+          <div class="col-span-8 border-2 border-slate-900 py-2 text-center font-black text-lg tracking-[0.5em] bg-slate-50">黒 板</div>
+          <div class="col-span-2 text-right font-bold text-xs text-slate-600">${escapeHtml(appState.roomName)}</div>
+        </div>
+      ` : `
+        <div class="grid grid-cols-12 gap-3 items-center shrink-0">
+          <div class="col-span-2 font-bold text-xs text-slate-600">${escapeHtml(appState.roomName)}</div>
+          <div class="col-span-8 border-2 border-slate-900 py-2 text-center font-black text-lg tracking-[0.5em] bg-slate-50">黒 板</div>
+          <div class="col-span-2 border-2 border-slate-900 py-1.5 text-center font-black text-sm">テレビ</div>
+        </div>
+      `;
+
+      const leftColHtml = `
+        <div class="desks-col-grid">
+          <div class="min-h-0">${renderDeskUnit(['L1_TL','L1_TR','L1_BL','L1_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['L2_TL','L2_TR','L2_BL','L2_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['L3_TL','L3_TR','L3_BL','L3_BR'], clsData, isLandscape)}</div>
+          <div></div>
+        </div>
+      `;
+
+      const centerColHtml = `
+        <div class="desks-col-grid">
+          <div class="min-h-0">${renderDeskUnit(['C1_TL','C1_TR','C1_BL','C1_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['C2_TL','C2_TR','C2_BL','C2_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['C3_TL','C3_TR','C3_BL','C3_BR'], clsData, isLandscape)}</div>
+          <div></div>
+        </div>
+      `;
+
+      const rightColHtml = `
+        <div class="desks-col-grid">
+          <div class="min-h-0">${renderDeskUnit(['R1_TL','R1_TR','R1_BL','R1_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['R2_TL','R2_TR','R2_BL','R2_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['R3_TL','R3_TR','R3_BL','R3_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['R4_TL','R4_TR','R4_BL','R4_BR'], clsData, isLandscape)}</div>
+        </div>
+      `;
+
+      const teacherLeftCol = `
+        <div class="desks-col-grid">
+          <div class="min-h-0">${renderDeskUnit(['R4_TL','R4_TR','R4_BL','R4_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['R3_TL','R3_TR','R3_BL','R3_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['R2_TL','R2_TR','R2_BL','R2_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['R1_TL','R1_TR','R1_BL','R1_BR'], clsData, isLandscape)}</div>
+        </div>
+      `;
+
+      const teacherCenterCol = `
+        <div class="desks-col-grid">
+          <div></div>
+          <div class="min-h-0">${renderDeskUnit(['C3_TL','C3_TR','C3_BL','C3_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['C2_TL','C2_TR','C2_BL','C2_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['C1_TL','C1_TR','C1_BL','C1_BR'], clsData, isLandscape)}</div>
+        </div>
+      `;
+
+      const teacherRightCol = `
+        <div class="desks-col-grid">
+          <div></div>
+          <div class="min-h-0">${renderDeskUnit(['L3_TL','L3_TR','L3_BL','L3_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['L2_TL','L2_TR','L2_BL','L2_BR'], clsData, isLandscape)}</div>
+          <div class="min-h-0">${renderDeskUnit(['L1_TL','L1_TR','L1_BL','L1_BR'], clsData, isLandscape)}</div>
+        </div>
+      `;
+
+      const desksArea = isTeacher ? `
+        <div class="flex-1 flex gap-3 my-2 min-h-0">
+          <div class="flex-1 grid grid-cols-3 gap-5 h-full min-h-0">
+            ${teacherLeftCol}
+            ${teacherCenterCol}
+            ${teacherRightCol}
+          </div>
+          <div class="w-9 flex flex-col justify-end pb-4 shrink-0">
+            <div class="border-2 border-slate-900 py-4 text-center font-black text-sm leading-tight">扉</div>
+          </div>
+        </div>
+      ` : `
+        <div class="flex-1 flex gap-3 my-2 min-h-0">
+          <div class="w-9 flex flex-col justify-start pt-2 shrink-0">
+            <div class="border-2 border-slate-900 py-4 text-center font-black text-sm leading-tight">扉</div>
+          </div>
+          <div class="flex-1 grid grid-cols-3 gap-5 h-full min-h-0">
+            ${leftColHtml}
+            ${centerColHtml}
+            ${rightColHtml}
+          </div>
+        </div>
+      `;
+
+      const footerNoteHtml = `
+        <div class="border border-slate-400 bg-slate-50 px-4 py-2 text-center text-xs font-bold text-slate-800 leading-relaxed shrink-0">
+          ${escapeHtml(appState.options.footerNote).replace(/\n/g, '<br>')}
+        </div>
+      `;
+
+      sheet.innerHTML = isTeacher
+        ? `${headerBar}${footerNoteHtml}${desksArea}${boardBar}`
+        : `${headerBar}${boardBar}${desksArea}${footerNoteHtml}`;
+
+      sheet.querySelectorAll('.seat-box').forEach(el => {
+        el.addEventListener('click', () => handleSeatClick(el.dataset.seatId));
+      });
+    }
+
+    /*************************************************************************
+     * 7. 座席クリック操作・個別役割編集
+     *************************************************************************/
+    window.editSingleSeatRole = (event, seatId) => {
+      event.stopPropagation();
+      const clsData = ensureClassData(getClassKey());
+      const seat = clsData.seats[seatId];
+      const def = SEAT_DEFINITIONS.find(d => d.id === seatId);
+      const current = getSeatRoleText(def, seat);
+      const next = prompt('この座席の役割名を入力してください（空欄にすると標準設定に戻ります）：', current);
+      if (next !== null) {
+        seat.customRole = next.trim() === '' ? null : next.trim();
+        saveState();
+        renderSheet();
+      }
+    };
+
+    function handleSeatClick(seatId) {
+      const clsData = ensureClassData(getClassKey());
+      const seat = clsData.seats[seatId];
+
+      if (selectedUnassignedStudentId && !seat.disabled) {
+        seat.studentId = selectedUnassignedStudentId;
+        seat.absent = false;
+        selectedUnassignedStudentId = null;
+        saveState();
+        renderAll();
+        return;
+      }
+
+      if (appState.clickMode === 'disable') {
+        seat.disabled = !seat.disabled;
+        if (seat.disabled) {
+          seat.studentId = null;
+          seat.pinned = false;
+          seat.absent = false;
+        }
+        saveState();
+        renderAll();
+        return;
+      }
+
+      if (seat.disabled) return;
+
+      if (appState.clickMode === 'pin') {
+        seat.pinned = !seat.pinned;
+        saveState();
+        renderAll();
+        return;
+      }
+
+      if (appState.clickMode === 'absent') {
+        if (seat.studentId) {
+          seat.absent = !seat.absent;
+          saveState();
+          renderAll();
+        }
+        return;
+      }
+
+      if (!selectedSwapSeatId) {
+        selectedSwapSeatId = seatId;
+        renderSheet();
+      } else if (selectedSwapSeatId === seatId) {
+        selectedSwapSeatId = null;
+        renderSheet();
+      } else {
+        const seatA = clsData.seats[selectedSwapSeatId];
+        const seatB = clsData.seats[seatId];
+        const tmpStudent = seatA.studentId;
+        const tmpAbsent = seatA.absent;
+        seatA.studentId = seatB.studentId;
+        seatA.absent = seatB.absent;
+        seatB.studentId = tmpStudent;
+        seatB.absent = tmpAbsent;
+        selectedSwapSeatId = null;
+        saveState();
+        renderAll();
+      }
+    }
+
+    /*************************************************************************
+     * 8. 名簿リスト・離すペア・照合ステータスUIレンダリング
+     *************************************************************************/
+    function renderRosterPanel() {
+      const clsData = ensureClassData(getClassKey());
+      const container = document.getElementById('studentListContainer');
+      const titleEl = document.getElementById('rosterClassTitle');
+      const summaryText = document.getElementById('rosterSummaryText');
+      const pasteCurrentLabel = document.getElementById('pasteCurrentLabel');
+
+      titleEl.textContent = `${appState.currentGrade}年${appState.currentClass}組 名簿`;
+      pasteCurrentLabel.textContent = `${appState.currentGrade}年${appState.currentClass}組のみに上書き登録`;
+
+      const sorted = [...clsData.students].sort((a, b) => a.number - b.number);
+      const activeCount = sorted.filter(s => s.active !== false).length;
+      const mCount = sorted.filter(s => s.active !== false && s.gender === 'M').length;
+      const fCount = sorted.filter(s => s.active !== false && s.gender === 'F').length;
+
+      summaryText.textContent = `在籍: ${sorted.length}名 / 受講: ${activeCount}名（男${mCount}・女${fCount}）`;
+
+      if (sorted.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">名簿が未登録です。「Excel一括貼付」または「＋追加」から登録してください。</div>`;
+        return;
+      }
+
+      container.innerHTML = sorted.map(st => {
+        const isActive = st.active !== false;
+        return `
+          <div class="flex items-center gap-1.5 px-2 py-1.5 text-xs ${isActive ? 'bg-white' : 'bg-slate-100 opacity-60'}">
+            <label class="flex items-center gap-1 cursor-pointer shrink-0" title="チェックを外すとこの授業の座席配置から除外します">
+              <input type="checkbox" ${isActive ? 'checked' : ''} onchange="toggleStudentActive('${st.id}', this.checked)" class="rounded text-emerald-600" />
+            </label>
+            <input type="number" value="${st.number}" onchange="updateStudentField('${st.id}', 'number', Number(this.value))"
+              class="w-9 border border-slate-200 rounded px-1 py-0.5 text-center font-bold" />
+            <button onclick="toggleStudentGender('${st.id}')"
+              class="w-6 py-0.5 rounded font-bold text-[11px] shrink-0 ${st.gender === 'M' ? 'bg-blue-100 text-blue-800' : 'bg-pink-100 text-pink-800'}">
+              ${st.gender === 'M' ? '男' : '女'}
+            </button>
+            <input type="text" value="${escapeHtml(st.name)}" onchange="updateStudentField('${st.id}', 'name', this.value)"
+              class="flex-1 min-w-0 border border-slate-200 rounded px-1.5 py-0.5 font-bold" />
+            <button onclick="toggleStudentFront('${st.id}')" title="前列優先（視力・配慮）"
+              class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${st.frontPriority ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-400'}">
+              前
+            </button>
+            <button onclick="deleteStudent('${st.id}')" class="text-slate-400 hover:text-rose-600 px-1 shrink-0">✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSepPairsUI() {
+      const clsData = ensureClassData(getClassKey());
+      const selA = document.getElementById('sepStudentA');
+      const selB = document.getElementById('sepStudentB');
+      const listEl = document.getElementById('sepPairList');
+
+      const sorted = [...clsData.students].sort((a, b) => a.number - b.number);
+      const optsHtml = sorted.map(s => `<option value="${s.id}">${s.number} ${escapeHtml(s.name)}</option>`).join('');
+      selA.innerHTML = optsHtml;
+      selB.innerHTML = optsHtml;
+
+      listEl.innerHTML = (clsData.sepPairs || []).map(([idA, idB], idx) => {
+        const sA = clsData.students.find(s => s.id === idA);
+        const sB = clsData.students.find(s => s.id === idB);
+        if (!sA || !sB) return '';
+        return `
+          <div class="flex items-center justify-between bg-white px-2 py-1 rounded border border-rose-200 text-[11px]">
+            <span>${sA.number} ${escapeHtml(sA.name)} <strong>×</strong> ${sB.number} ${escapeHtml(sB.name)}</span>
+            <button onclick="removeSepPair(${idx})" class="text-rose-600 font-bold px-1">✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAuditStatus() {
+      const clsData = ensureClassData(getClassKey());
+      const audit = auditClassAssignment(clsData);
+      const badge = document.getElementById('auditBadge');
+      const alertBox = document.getElementById('unassignedAlert');
+      const alertList = document.getElementById('unassignedList');
+
+      if (audit.unassigned.length > 0) {
+        badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5 bg-rose-600 text-white animate-pulse';
+        badge.innerHTML = `<span>⚠️ 未配置 ${audit.unassigned.length}名（有効席 ${audit.enabledSeatCount} / 受講 ${audit.activeCount}）</span>`;
+
+        alertBox.classList.remove('hidden');
+        alertList.innerHTML = audit.unassigned.map(s => {
+          const isSel = selectedUnassignedStudentId === s.id;
+          return `<button onclick="selectUnassigned('${s.id}')" class="px-2 py-0.5 rounded font-bold border ${isSel ? 'bg-blue-600 text-white border-blue-700' : 'bg-white text-rose-900 border-rose-300 hover:bg-rose-100'}">${s.number}番 ${escapeHtml(s.name)}</button>`;
+        }).join('');
+      } else {
+        badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5 bg-emerald-900/90 text-emerald-200 border border-emerald-500';
+        badge.innerHTML = `<span>✓ 漏れなし（受講 ${audit.activeCount}名 ＝ 配置 ${audit.assignedCount}名 / 有効席 ${audit.enabledSeatCount}）</span>`;
+        alertBox.classList.add('hidden');
+      }
+    }
+
+    function renderAll() {
+      renderSheet();
+      renderRosterPanel();
+      renderSepPairsUI();
+      renderAuditStatus();
+    }
+
+    /*************************************************************************
+     * 9. 名簿編集ハンドラ＆Excel一括解析パーサー
+     *************************************************************************/
+    window.selectUnassigned = (id) => {
+      selectedUnassignedStudentId = (selectedUnassignedStudentId === id) ? null : id;
+      renderAuditStatus();
+    };
+
+    window.removeSepPair = (idx) => {
+      const clsData = ensureClassData(getClassKey());
+      clsData.sepPairs.splice(idx, 1);
+      saveState();
+      renderSepPairsUI();
+    };
+
+    window.toggleStudentActive = (id, checked) => {
+      const clsData = ensureClassData(getClassKey());
+      const st = clsData.students.find(s => s.id === id);
+      if (st) {
+        st.active = checked;
+        if (!checked) {
+          Object.values(clsData.seats).forEach(seat => {
+            if (seat.studentId === id) {
+              seat.studentId = null;
+              seat.pinned = false;
+            }
+          });
+        }
+        saveState();
+        renderAll();
+      }
+    };
+
+    window.updateStudentField = (id, field, value) => {
+      const clsData = ensureClassData(getClassKey());
+      const st = clsData.students.find(s => s.id === id);
+      if (st) {
+        st[field] = value;
+        saveState();
+        renderAll();
+      }
+    };
+
+    window.toggleStudentGender = (id) => {
+      const clsData = ensureClassData(getClassKey());
+      const st = clsData.students.find(s => s.id === id);
+      if (st) {
+        st.gender = st.gender === 'M' ? 'F' : 'M';
+        saveState();
+        renderAll();
+      }
+    };
+
+    window.toggleStudentFront = (id) => {
+      const clsData = ensureClassData(getClassKey());
+      const st = clsData.students.find(s => s.id === id);
+      if (st) {
+        st.frontPriority = !st.frontPriority;
+        saveState();
+        renderAll();
+      }
+    };
+
+    window.deleteStudent = (id) => {
+      const clsData = ensureClassData(getClassKey());
+      clsData.students = clsData.students.filter(s => s.id !== id);
+      Object.values(clsData.seats).forEach(seat => {
+        if (seat.studentId === id) {
+          seat.studentId = null;
+          seat.pinned = false;
+        }
+      });
+      saveState();
+      renderAll();
+    };
+
+    function parseExcelText(rawText, targetMode) {
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const grouped = {};
+      let importedCount = 0;
+
+      lines.forEach((line, idx) => {
+        const cols = line.includes('\t')
+          ? line.split('\t').map(c => c.trim())
+          : line.split(',').map(c => c.trim());
+
+        if (cols.length < 2) return;
+        if (cols.some(c => c === '氏名' || c === '出席番号' || c === 'フリガナ')) return;
+
+        let grade = appState.currentGrade;
+        let cls = appState.currentClass;
+        let num = idx + 1;
+        let name = '';
+        let kana = '';
+        let gender = 'M';
+
+        const genderColIdx = cols.findIndex(c => c === '男' || c === '女' || c === 'M' || c === 'F' || c === '男子' || c === '女子');
+        if (genderColIdx !== -1) {
+          const gVal = cols[genderColIdx];
+          gender = (gVal.startsWith('女') || gVal === 'F') ? 'F' : 'M';
+        }
+
+        const numCol = cols[0];
+        if (/^\d{5}$/.test(numCol) && targetMode === 'auto') {
+          grade = String(Number(numCol.slice(0, 1)));
+          cls = String(Number(numCol.slice(1, 3)));
+          num = Number(numCol.slice(3, 5));
+          name = cols[1] || '';
+          if (cols[2] && cols[2] !== '男' && cols[2] !== '女') kana = cols[2];
+        } else if (/^\d+$/.test(numCol)) {
+          num = /^\d{5}$/.test(numCol) ? Number(numCol.slice(3, 5)) : Number(numCol);
+          name = cols[1] || '';
+          if (cols[2] && cols[2] !== '男' && cols[2] !== '女') kana = cols[2];
+        } else {
+          name = cols[0];
+        }
+
+        if (!name) return;
+
+        const key = targetMode === 'auto' ? `${grade}-${cls}` : getClassKey();
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push({
+          id: `st_${key}_${num}_${Date.now()}_${idx}`,
+          number: num,
+          name,
+          kana,
+          gender,
+          active: true,
+          frontPriority: false
+        });
+        importedCount++;
+      });
+
+      Object.entries(grouped).forEach(([key, list]) => {
+        const clsData = ensureClassData(key);
+        clsData.students = list;
+        arrangeClassSeats(clsData, appState.lastMode);
+      });
+
+      return { importedCount, classCount: Object.keys(grouped).length };
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /*************************************************************************
+     * 10. 初期化・イベントバインド
+     *************************************************************************/
+    function init() {
+      const classSelect = document.getElementById('classSelect');
+      for (let i = 1; i <= 15; i++) {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = `${i}組`;
+        opt.className = 'text-slate-900';
+        classSelect.appendChild(opt);
+      }
+
+      loadState();
+
+      document.getElementById('gradeSelect').value = appState.currentGrade;
+      document.getElementById('classSelect').value = appState.currentClass;
+      document.getElementById('roomNameInput').value = appState.roomName;
+      document.getElementById('paperSizeSelect').value = appState.paperSize;
+      document.getElementById('zoomSelect').value = String(appState.zoom);
+      document.getElementById('scaleWrapper').style.transform = `scale(${appState.zoom})`;
+      document.getElementById('showNumberCheck').checked = appState.options.showNumber;
+      document.getElementById('showKanaCheck').checked = appState.options.showKana;
+      document.getElementById('genderColorCheck').checked = appState.options.genderColor;
+      document.getElementById('showGroupCheck').checked = appState.options.showGroup;
+      document.getElementById('showRoleCheck').checked = appState.options.showRole;
+      document.getElementById('frontVisionCheck').checked = appState.options.frontVision;
+      document.getElementById('footerNoteInput').value = appState.options.footerNote;
+
+      // 役割入力欄復元
+      document.getElementById('roleTLInput').value = appState.options.roleNames.TL ?? '班長';
+      document.getElementById('roleTRInput').value = appState.options.roleNames.TR ?? '安全係';
+      document.getElementById('roleBLInput').value = appState.options.roleNames.BL ?? '用具係';
+      document.getElementById('roleBRInput').value = appState.options.roleNames.BR ?? '清掃係';
+
+      updateFontScaleUI();
+
+      // 役割設定入力イベント（入力すると自動で役割表示もONにして即反映）
+      ['TL', 'TR', 'BL', 'BR'].forEach(pos => {
+        document.getElementById(`role${pos}Input`).addEventListener('input', e => {
+          appState.options.roleNames[pos] = e.target.value;
+          if (!appState.options.showRole) {
+            appState.options.showRole = true;
+            document.getElementById('showRoleCheck').checked = true;
+          }
+          saveState();
+          renderSheet();
+        });
+      });
+
+      // 文字倍率イベント
+      document.getElementById('fontScaleDownBtn').addEventListener('click', () => {
+        setFontScale((appState.options.fontScale || 100) - 5);
+      });
+      document.getElementById('fontScaleUpBtn').addEventListener('click', () => {
+        setFontScale((appState.options.fontScale || 100) + 5);
+      });
+      document.getElementById('fontScaleSlider').addEventListener('input', e => {
+        setFontScale(Number(e.target.value));
+      });
+      document.getElementById('resetFontScaleBtn').addEventListener('click', () => {
+        setFontScale(100);
+      });
+
+      document.getElementById('gradeSelect').addEventListener('change', e => {
+        appState.currentGrade = e.target.value;
+        selectedSwapSeatId = null;
+        selectedUnassignedStudentId = null;
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('classSelect').addEventListener('change', e => {
+        appState.currentClass = e.target.value;
+        selectedSwapSeatId = null;
+        selectedUnassignedStudentId = null;
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('roomNameInput').addEventListener('input', e => {
+        appState.roomName = e.target.value;
+        saveState();
+        renderSheet();
+      });
+
+      document.getElementById('togglePerspectiveBtn').addEventListener('click', () => {
+        appState.perspective = appState.perspective === 'student' ? 'teacher' : 'student';
+        document.getElementById('perspectiveLabel').textContent =
+          appState.perspective === 'student' ? '生徒視点（黒板が上）' : '教師視点（黒板が下）';
+        saveState();
+        renderSheet();
+      });
+
+      document.getElementById('zoomSelect').addEventListener('change', e => {
+        appState.zoom = Number(e.target.value);
+        document.getElementById('scaleWrapper').style.transform = `scale(${appState.zoom})`;
+      });
+
+      document.getElementById('paperSizeSelect').addEventListener('change', e => {
+        appState.paperSize = e.target.value;
+        const pageStyle = document.getElementById('dynamic-page-size');
+        if (appState.paperSize === 'a3-portrait') {
+          pageStyle.textContent = '@page { size: A3 portrait; margin: 0; }';
+        } else if (appState.paperSize === 'a3-landscape') {
+          pageStyle.textContent = '@page { size: A3 landscape; margin: 0; }';
+        } else {
+          pageStyle.textContent = '@page { size: A4 portrait; margin: 0; }';
+        }
+        saveState();
+        renderSheet();
+      });
+
+      document.getElementById('printBtn').addEventListener('click', () => {
+        selectedSwapSeatId = null;
+        renderSheet();
+        window.print();
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            b.classList.remove('border-blue-600', 'text-blue-700', 'bg-white');
+            b.classList.add('border-transparent', 'text-slate-600');
+          });
+          btn.classList.add('border-blue-600', 'text-blue-700', 'bg-white');
+          btn.classList.remove('border-transparent', 'text-slate-600');
+
+          document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+          document.getElementById(`tab-${btn.dataset.tab}`).classList.remove('hidden');
+        });
+      });
+
+      document.querySelectorAll('.click-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          appState.clickMode = btn.dataset.mode;
+          selectedSwapSeatId = null;
+          document.querySelectorAll('.click-mode-btn').forEach(b => {
+            b.className = 'click-mode-btn bg-white border border-slate-300 text-slate-700 font-bold py-1.5 px-2 rounded text-left flex items-center gap-1';
+          });
+          btn.className = 'click-mode-btn bg-blue-600 text-white font-bold py-1.5 px-2 rounded text-left flex items-center gap-1';
+          renderSheet();
+        });
+      });
+
+      document.getElementById('toggleCheckerStartBtn').addEventListener('click', () => {
+        appState.checkerStartGender = appState.checkerStartGender === 'M' ? 'F' : 'M';
+        document.getElementById('checkerStartLabel').textContent =
+          appState.checkerStartGender === 'M' ? '右端=男子' : '右端=女子';
+      });
+
+      document.getElementById('clearSeatsBtn').addEventListener('click', () => {
+        const clsData = ensureClassData(getClassKey());
+        Object.values(clsData.seats).forEach(s => { s.studentId = null; s.pinned = false; s.absent = false; });
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('enableAllSeatsBtn').addEventListener('click', () => {
+        const clsData = ensureClassData(getClassKey());
+        Object.values(clsData.seats).forEach(s => { s.disabled = false; });
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('addStudentBtn').addEventListener('click', () => {
+        const clsData = ensureClassData(getClassKey());
+        const nextNum = clsData.students.length > 0
+          ? Math.max(...clsData.students.map(s => s.number)) + 1
+          : 1;
+        clsData.students.push({
+          id: `st_${Date.now()}`,
+          number: nextNum,
+          name: `生徒 ${nextNum}`,
+          kana: '',
+          gender: nextNum % 2 === 1 ? 'M' : 'F',
+          active: true,
+          frontPriority: false
+        });
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('renumberBtn').addEventListener('click', () => {
+        const clsData = ensureClassData(getClassKey());
+        clsData.students.sort((a, b) => a.number - b.number).forEach((s, i) => {
+          s.number = i + 1;
+        });
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('addSepPairBtn').addEventListener('click', () => {
+        const clsData = ensureClassData(getClassKey());
+        const idA = document.getElementById('sepStudentA').value;
+        const idB = document.getElementById('sepStudentB').value;
+        if (!idA || !idB || idA === idB) return;
+        clsData.sepPairs.push([idA, idB]);
+        saveState();
+        renderSepPairsUI();
+      });
+
+      const optMap = [
+        ['showNumberCheck', 'showNumber'],
+        ['showKanaCheck', 'showKana'],
+        ['genderColorCheck', 'genderColor'],
+        ['showGroupCheck', 'showGroup'],
+        ['showRoleCheck', 'showRole'],
+        ['frontVisionCheck', 'frontVision']
+      ];
+      optMap.forEach(([elId, key]) => {
+        document.getElementById(elId).addEventListener('change', e => {
+          appState.options[key] = e.target.checked;
+          saveState();
+          renderSheet();
+        });
+      });
+
+      document.getElementById('footerNoteInput').addEventListener('input', e => {
+        appState.options.footerNote = e.target.value;
+        saveState();
+        renderSheet();
+      });
+
+      document.getElementById('bulkArrangeAllBtn').addEventListener('click', () => {
+        let count = 0;
+        Object.values(appState.classes).forEach(clsData => {
+          if (clsData.students && clsData.students.length > 0) {
+            arrangeClassSeats(clsData, appState.lastMode);
+            count++;
+          }
+        });
+        saveState();
+        renderAll();
+        alert(`名簿が登録されている全 ${count} クラスを一括で自動配置しました！`);
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `特別教室座席表_全45クラス_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            appState = JSON.parse(ev.target.result);
+            saveState();
+            location.reload();
+          } catch {
+            alert('JSONファイルの読み込みに失敗しました。');
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('loadSampleBtn').addEventListener('click', () => {
+        const clsData = ensureClassData(getClassKey());
+        clsData.students = createSampleStudents(appState.currentGrade, appState.currentClass);
+        arrangeClassSeats(clsData, appState.lastMode);
+        saveState();
+        renderAll();
+      });
+
+      const pasteModal = document.getElementById('pasteModal');
+      document.getElementById('openPasteModalBtn').addEventListener('click', () => {
+        pasteModal.classList.remove('hidden');
+      });
+      document.getElementById('closePasteModalBtn').addEventListener('click', () => pasteModal.classList.add('hidden'));
+      document.getElementById('cancelPasteBtn').addEventListener('click', () => pasteModal.classList.add('hidden'));
+
+      document.getElementById('execPasteBtn').addEventListener('click', () => {
+        const text = document.getElementById('pasteTextarea').value;
+        const target = document.querySelector('input[name="pasteTarget"]:checked').value;
+        const res = parseExcelText(text, target);
+        if (res.importedCount === 0) {
+          alert('有効な名簿データが見つかりませんでした。形式を確認してください。');
+          return;
+        }
+        saveState();
+        renderAll();
+        pasteModal.classList.add('hidden');
+        document.getElementById('pasteTextarea').value = '';
+        alert(`${res.classCount}クラス分・合計 ${res.importedCount}名の名簿を取り込み、自動配置しました！`);
+      });
+
+      renderAll();
+    }
+
+    init();
+  </script>
+</body>
+</html>
